@@ -1,15 +1,12 @@
-FROM debian:buster
+FROM debian:bookworm
 
-RUN apt-get update && apt-get upgrade -y
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends mariadb-server \
+	&& rm -rf /var/lib/apt/lists/* /var/lib/mysql/*
 
-RUN apt-get install mariadb-server -y
-
-RUN apt-get install procps -y
-
-COPY conf/my.cnf /etc/mysql/mariadb.conf.d/50-server.cnf
-
-COPY conf/auto_config.sh /auto_config.sh
-
-ENTRYPOINT ["/bin/sh", "auto_config.sh"]
+COPY conf/my.cnf /etc/mysql/mariadb.conf.d/99-inception.cnf
+COPY tools/start.sh /start.sh
 
 EXPOSE 3306
+
+CMD ["sh", "/start.sh"]

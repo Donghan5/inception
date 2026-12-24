@@ -1,34 +1,28 @@
-FROM debian:buster
+FROM debian:bookworm
 
-RUN apt-get update && apt-get upgrade -y
+ARG WORDPRESS_VERSION=7.2
+ARG WP_CLI_VERSION=2.12.0
 
-RUN apt-get -y install wget
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends ca-certificates curl \
+		php8.2-fpm php8.2-cli php8.2-curl php8.2-gd php8.2-mbstring php8.2-mysql php8.2-xml php8.2-zip \
+	&& rm -rf /var/lib/apt/lists/*
 
-RUN apt-get -y install sendmail
+RUN curl -fsSL -o /usr/local/bin/wp \
+		https://github.com/wp-cli/wp-cli/releases/download/v${WP_CLI_VERSION}/wp-cli-${WP_CLI_VERSION}.phar \
+	&& chmod +x /usr/local/bin/wp
 
-RUN apt-get install -y php7.3\
-		php-fpm\
-		php-mysql\
-		php-pdo\
-		php-cgi\
-		php-gd php-cli\
-		php-mbstring\
-		mariadb-client
+# The site itself lives in a volume, start.sh copies the files there
+RUN mkdir -p /usr/src/wordpress /run/php \
+	&& curl -fsSL https://wordpress.org/wordpress-${WORDPRESS_VERSION}.tar.gz \
+		| tar -xz -C /usr/src/wordpress --strip-components=1
 
-RUN wget https://wordpress.org/wordpress-6.0.tar.gz -P /var/www/html
-RUN cd /var/www/html && tar -xzf wordpress-6.0.tar.gz && rm wordpress-6.0.tar.gz
+COPY conf/www.conf /etc/php/8.2/fpm/pool.d/www.conf
+COPY conf/login-redirect.php /usr/src/wordpress/wp-content/mu-plugins/login-redirect.php
+COPY tools/start.sh /start.sh
 
-COPY ./conf/php.conf /etc/php/7.3/fpm/pool.d/www.conf
+WORKDIR /var/www/html
 
-# RUN chown -R root:root /var/www/html/wordpress
-RUN chown -R www-data:www-data /var/www/html/wordpress
-RUN chmod 755 /var/www/html/wordpress
+EXPOSE 9000
 
-RUN wget https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
-
-RUN chmod +x wp-cli.phar
-RUN mv wp-cli.phar /usr/local/bin/wp
-
-COPY conf/auto_config.sh auto_config.sh
-
-ENTRYPOINT [ "/bin/sh", "auto_config.sh" ]
+CMD ["sh", "/start.sh"]

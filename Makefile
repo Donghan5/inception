@@ -1,50 +1,29 @@
-PATH_YML = ./srcs/docker-compose.yml
-RED = "\033[1;31m"
-GREEN = "\033[1;32m"
-YELLOW = "\033[1;33m"
+COMPOSE		= docker compose -f srcs/docker-compose.yml
+ENV_FILE	= srcs/.env
+DATA_PATH	= $(shell sed -n 's/^DATA_PATH=//p' $(ENV_FILE) 2>/dev/null)
 
-ifneq (,$(wildcard srcs/requirements/tools/data_path.txt))
-	path_file := srcs/requirements/tools/data_path.txt
-	variable := $(shell cat ${path_file})
-	wordpress_path := $(shell echo ${variable}/wordpress)
-	mariadb_path := $(shell echo ${variable}/mariadb)
-endif
+all: check
+	mkdir -p "$(DATA_PATH)/mariadb" "$(DATA_PATH)/wordpress"
+	$(COMPOSE) up -d --build
 
-
-all:
-ifeq (,$(wildcard ./srcs/requirements/tools/data_path.txt))
-	@bash srcs/requirements/tools/config.sh
-	@echo "Good!"
-	@echo "Use make to launch"
-else
-ifeq (,$(wildcard $(mariadb_path)))
-	@sudo mkdir -p $(mariadb_path)
-	@sudo mkdir -p $(wordpress_path)
-	@sudo chmod 777 $(mariadb_path)
-	@sudo chmod 777 $(wordpress_path)
-endif
-	@echo "Starting Inception..."
-	@sleep 1
-	@sudo docker-compose -f $(PATH_YML) up -d --build
-endif
-
-re: clean all
+check:
+	@test -f $(ENV_FILE) || { echo "Copy srcs/.env.example to $(ENV_FILE) and fill it in"; exit 1; }
+	@test -n "$(DATA_PATH)" || { echo "DATA_PATH is missing in $(ENV_FILE)"; exit 1; }
 
 stop:
-	@sudo docker-compose -f $(PATH_YML) stop
+	$(COMPOSE) stop
 
+# Removes the containers, the site and the database stay in DATA_PATH
+clean: check
+	$(COMPOSE) down -v
 
-clean: stop
-	@sudo docker-compose -f $(PATH_YML) down -v
+# Also removes the images of this project and all data. The files belong to the
+# users inside the containers, so sudo is needed
+fclean: check
+	$(COMPOSE) down -v --rmi local
+	sudo rm -rf "$(DATA_PATH)/mariadb" "$(DATA_PATH)/wordpress"
 
-fclean: clean
-	@sudo rm -rf $(wordpress_path)
-	@sudo rm -rf $(mariadb_path)
-	@sudo docker system prune -af
+re: clean
+	$(MAKE) all
 
-reset: clean
-	@rm srcs/requirements/tools/data_path.txt
-	@printf "\nPath is reset\n"
-
-config:
-	@bash srcs/requirements/tools/config.sh
+.PHONY: all check stop clean fclean re

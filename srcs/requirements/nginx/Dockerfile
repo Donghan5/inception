@@ -1,23 +1,20 @@
-FROM debian:buster
+FROM debian:bookworm
 
-RUN apt-get update && apt-get upgrade -y
+ARG DOMAIN_NAME
 
-RUN apt-get install -y netcat
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends nginx openssl \
+	&& rm -rf /var/lib/apt/lists/*
 
-RUN apt install nginx -y
-
-RUN apt-get install openssl -y
-
-RUN mkdir -p /etc/nginx/ssl
-
-RUN openssl req -newkey rsa:4096 -days 42 -nodes -x509 \
--subj "/C=FR/ST=IDF/L=Paris/O=42/OU=42/CN=donghank.42.fr/UID=donghank" \
--out /etc/ssl/certs/inception.crt \
--keyout /etc/ssl/private/inception.key
+RUN openssl req -x509 -newkey rsa:4096 -nodes -days 365 \
+	-subj "/C=FR/L=Paris/O=42/CN=${DOMAIN_NAME}" \
+	-addext "subjectAltName=DNS:${DOMAIN_NAME}" \
+	-keyout /etc/ssl/private/inception.key \
+	-out /etc/ssl/certs/inception.crt
 
 COPY conf/nginx.conf /etc/nginx/nginx.conf
+RUN sed -i "s/DOMAIN_NAME/${DOMAIN_NAME}/" /etc/nginx/nginx.conf
 
-RUN chmod 755 /var/www/html
-RUN chown -R www-data:www-data /var/www/html
+EXPOSE 443
 
-CMD [ "nginx", "-g", "daemon off;" ]
+CMD ["nginx", "-g", "daemon off;"]

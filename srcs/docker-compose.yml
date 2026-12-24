@@ -1,66 +1,61 @@
-version: '3'
+name: inception
 
 services:
-  mariadb:
-    container_name: mariadb
-    volumes:
-      - mariadb:/var/lib/mysql
-    networks:
-      - inception
-    build:
-      context: requirements/mariadb
-      dockerfile: Dockerfile
-    env_file: .env
-    restart: on-failure
-    expose:
-      - "3306"
-
   nginx:
     container_name: nginx
+    build:
+      context: requirements/nginx
+      args:
+        DOMAIN_NAME: ${DOMAIN_NAME:?is missing in srcs/.env}
+    ports:
+      - "443:443"
     volumes:
-      - wordpress:/var/www/wordpress
+      - wordpress:/var/www/html:ro
     networks:
       - inception
     depends_on:
       - wordpress
-    build:
-      context: requirements/nginx
-      dockerfile: Dockerfile
-    env_file: .env
-    ports:
-      - "443:443"
     restart: on-failure
 
   wordpress:
     container_name: wordpress
+    build: requirements/wordpress
     env_file: .env
     volumes:
-      - wordpress:/var/www/wordpress
+      - wordpress:/var/www/html
     networks:
       - inception
-    build:
-      context: requirements/wordpress
-      dockerfile: Dockerfile
     depends_on:
-      - mariadb
+      mariadb:
+        condition: service_healthy
     restart: on-failure
-    expose:
-      - "9000"
+
+  mariadb:
+    container_name: mariadb
+    build: requirements/mariadb
+    env_file: .env
+    volumes:
+      - mariadb:/var/lib/mysql
+    networks:
+      - inception
+    healthcheck:
+      test: mariadb-admin ping -h 127.0.0.1 -u"$$SQL_USER" -p"$$SQL_PASSWORD"
+      interval: 2s
+      retries: 30
+    restart: on-failure
 
 volumes:
   wordpress:
-    driver: local
     driver_opts:
-      type: 'none'
-      o: 'bind'
-      device: '/home/donghank/data/wordpress'
+      type: none
+      o: bind
+      device: ${DATA_PATH:?is missing in srcs/.env}/wordpress
 
   mariadb:
-    driver: local
     driver_opts:
-      type: 'none'
-      o: 'bind'
-      device: '/home/donghank/data/mariadb'
+      type: none
+      o: bind
+      device: ${DATA_PATH}/mariadb
 
 networks:
   inception:
